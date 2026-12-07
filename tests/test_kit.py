@@ -298,5 +298,35 @@ class TestSyncInstances(unittest.TestCase):
             self.assertTrue((inst2 / "hooks.json").is_symlink())
 
 
+class TestInstallerAndTemplates(unittest.TestCase):
+    def test_launchd_template_is_valid_plist_when_rendered(self):
+        import plistlib
+
+        tmpl = (REPO / "launchd" / "com.antigravitykit.idle-compact.plist.tmpl").read_text(encoding="utf-8")
+        rendered = (
+            tmpl.replace("__LABEL__", "com.antigravitykit.idle-compact")
+            .replace("__EXEC_PATH__", "/tmp/bin/agy-idle-compact")
+            .replace("__HOME__", "/tmp/home")
+            .replace("__ENV_ENTRIES__", "    <key>AGY_COMPACT_MIN_TOKENS</key>\n    <string>150000</string>")
+        )
+        parsed = plistlib.loads(rendered.encode("utf-8"))
+        self.assertEqual(parsed["Label"], "com.antigravitykit.idle-compact")
+        self.assertEqual(parsed["StartInterval"], 120)
+        self.assertEqual(parsed["EnvironmentVariables"]["AGY_COMPACT_MIN_TOKENS"], "150000")
+
+    def test_install_status_and_uninstall_in_temp_home(self):
+        with tempfile.TemporaryDirectory() as fake_home:
+            env = os.environ.copy()
+            env["HOME"] = fake_home
+            subprocess.run(["bash", str(REPO / "install.sh"), "--no-scheduler"], env=env, check=True, capture_output=True)
+            st = subprocess.run(["bash", str(REPO / "install.sh"), "--status"], env=env, text=True, check=True, capture_output=True)
+            self.assertIn("[ok] agy-hook", st.stdout)
+            self.assertIn("[ok] agy-idle-compact", st.stdout)
+            self.assertIn("[ok] agy-superpowers", st.stdout)
+            self.assertIn("[ok] Work Efficiently present", st.stdout)
+            subprocess.run(["bash", str(REPO / "install.sh"), "--uninstall"], env=env, check=True, capture_output=True)
+            self.assertFalse((pathlib.Path(fake_home) / ".local/bin/agy-hook").exists())
+
+
 if __name__ == "__main__":
     unittest.main()

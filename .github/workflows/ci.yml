@@ -1,0 +1,38 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  test:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Syntax checks
+        run: |
+          bash -n install.sh
+          python3 -m py_compile bin/agy-hook bin/agy-idle-compact bin/t3-antigravity-idle-compact bin/t3-antigravity-sync-instances
+          python3 -m json.tool examples/hooks.json > /dev/null
+          python3 -m json.tool examples/hooks-t3.json > /dev/null
+
+      - name: Unit tests
+        run: python3 -W error::ResourceWarning -m unittest discover -s tests -t . -v
+
+      - name: Installer end-to-end smoke test
+        run: |
+          TMP_HOME="$(mktemp -d)"
+          HOME="$TMP_HOME" ./install.sh --no-scheduler
+          HOME="$TMP_HOME" ./install.sh --status
+          HOME="$TMP_HOME" ./install.sh --uninstall
+          rm -rf "$TMP_HOME"
