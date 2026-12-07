@@ -13,7 +13,7 @@ Before changing anything, check:
 
 Then:
 - Run the repo test suite first (`python3 -m unittest discover -s tests -t .`).
-- Run `./install.sh` (it auto-detects T3 Code; pass `--core-only` if I do not use T3 Code, or `--no-systemd` if not on systemd Linux).
+- Run `./install.sh` (it auto-detects T3 Code and appends the `Work Efficiently` turn-batching rule to `~/.gemini/config/GEMINI.md` if missing; pass `--core-only` if I do not use T3 Code, `--no-systemd` if not on systemd Linux, or `--no-rules` if I want to skip `GEMINI.md`).
 - If T3 Code is present, ensure `~/.gemini/config/` (GEMINI.md, hooks.json, mcp_config.json, skills) is synced into every T3 Antigravity instance via `t3-antigravity-sync-instances` without overwriting custom files.
 - Ask me if I want to customize:
   - AGY_HOOK_NOTES_DIR (optional markdown notes folder for SessionStart repo bootstrap)

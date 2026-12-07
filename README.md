@@ -24,17 +24,20 @@ Everything in `bin/agy-hook` runs through standard `~/.gemini/config/hooks.json`
 3. **Git repo bootstrap on `SessionStart` (`session-start`)**
    When opening a session inside a git repository, injects a compact (~10-15 line) system message with branch, dirty files, last 5 commits, detected stack, and optionally a matching markdown note from `AGY_HOOK_NOTES_DIR`. Completely silent (`{}`) outside git repositories.
 
+4. **Turn-batching rule (`examples/GEMINI.md`)**
+   Appends a short `## Work Efficiently` rule to `~/.gemini/config/GEMINI.md` (only if not already present, never overwriting existing rules). Because every turn re-sends the full conversation, batching parallel reads/searches/edits and chaining shell commands cuts round-trips and token burn significantly.
+
 ## T3 Code extras (optional, auto-detected)
 
 Installed automatically when `~/.t3/userdata/` is present (or forced with `./install.sh --with-t3`):
 
-4. **Dual-threshold thread compaction (`bin/t3-antigravity-idle-compact`)**
+5. **Dual-threshold thread compaction (`bin/t3-antigravity-idle-compact`)**
    T3 Code's built-in idle compaction only targets Claude. This script reads `~/.t3/userdata/statev2.sqlite` (read-only) and triggers Antigravity's official `/compact` command via `t3 thread send` on active, top-level, non-settled Antigravity threads:
    - **Idle rule:** `>= 150,000` tokens after `15` minutes of inactivity (catches threads before Gemini's 200k long-context cliff).
    - **High-context rule:** `>= 400,000` tokens compacts right after the turn finishes via a fast (~95 ms) `Stop` hook that schedules a 3-second delayed run (`systemd-run --user` on Linux, detached fallback elsewhere). If you already started a new turn within 3 seconds, it skips cleanly.
    - **Safety gates:** skips `active`, `archived`, `settled` (`settledAt`), `snoozed` (`snoozedUntil`), child/delegated threads, threads with active subagents or pending approvals, and deduplicates per `latestRunId`.
 
-5. **Multi-account T3 instance sync (`bin/t3-antigravity-sync-instances`)**
+6. **Multi-account T3 instance sync (`bin/t3-antigravity-sync-instances`)**
    When you add another Google account in T3 Code, T3 creates an isolated directory under `~/.t3/userdata/providers/antigravity/<hash>/config/` and symlinks `mcp_config.json` and `skills`, leaving out `GEMINI.md` and `hooks.json`. Run `t3-antigravity-sync-instances` to symlink all shared `~/.gemini/config/` files into every Antigravity instance without overwriting custom files.
 
 ## Let your agent install it
@@ -65,6 +68,7 @@ Options:
 - `./install.sh --with-t3` force installing T3 Code extras
 - `./install.sh --no-systemd` skip systemd user timer setup (e.g. macOS)
 - `./install.sh --no-hooks` install scripts without modifying `~/.gemini/config/hooks.json`
+- `./install.sh --no-rules` skip appending `## Work Efficiently` to `~/.gemini/config/GEMINI.md`
 - `./install.sh --uninstall` cleanly remove scripts, systemd units, and hook entries
 
 ## Configuration

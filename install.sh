@@ -6,12 +6,14 @@ BIN_DIR="${HOME}/.local/bin"
 SYSTEMD_DIR="${HOME}/.config/systemd/user"
 GEMINI_CONFIG="${HOME}/.gemini/config"
 HOOKS_FILE="${GEMINI_CONFIG}/hooks.json"
+RULES_FILE="${GEMINI_CONFIG}/GEMINI.md"
 T3_USERDATA="${HOME}/.t3/userdata"
 
 DRY_RUN=0
 UNINSTALL=0
 NO_SYSTEMD=0
 NO_HOOKS=0
+NO_RULES=0
 T3_MODE="auto" # auto | only-core | with-t3
 
 for arg in "$@"; do
@@ -20,6 +22,7 @@ for arg in "$@"; do
     --uninstall) UNINSTALL=1 ;;
     --no-systemd) NO_SYSTEMD=1 ;;
     --no-hooks) NO_HOOKS=1 ;;
+    --no-rules) NO_RULES=1 ;;
     --core-only) T3_MODE="only-core" ;;
     --with-t3) T3_MODE="with-t3" ;;
     -h|--help)
@@ -32,6 +35,7 @@ Options:
   --with-t3     Force installing T3 Code compaction & instance sync extras
   --no-systemd  Skip systemd user service/timer setup
   --no-hooks    Skip merging entries into ~/.gemini/config/hooks.json
+  --no-rules    Skip appending the Work Efficiently block to ~/.gemini/config/GEMINI.md
   --uninstall   Remove installed scripts, systemd units, and hook entries
 EOF
       exit 0
@@ -168,6 +172,33 @@ if with_t3:
 
 hooks_path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
 print(f"updated {hooks_path}")
+PY
+  fi
+fi
+
+if [ "$NO_RULES" -eq 0 ]; then
+  run mkdir -p "$GEMINI_CONFIG"
+  if [ "$DRY_RUN" -eq 1 ]; then
+    echo "[dry-run] ensure Work Efficiently rule is present in ${RULES_FILE}"
+  else
+    python3 - "$RULES_FILE" "${REPO_DIR}/examples/GEMINI.md" <<'PY'
+import pathlib, sys
+
+rules_path = pathlib.Path(sys.argv[1])
+snippet = pathlib.Path(sys.argv[2]).read_text(encoding="utf-8").strip()
+
+if rules_path.exists():
+    existing = rules_path.read_text(encoding="utf-8")
+    if "## Work Efficiently" in existing:
+        print(f"kept {rules_path} (Work Efficiently already present)")
+    else:
+        sep = "\n\n" if existing.strip() else ""
+        target = rules_path.resolve() if rules_path.is_symlink() else rules_path
+        target.write_text(existing.rstrip() + sep + snippet + "\n", encoding="utf-8")
+        print(f"appended Work Efficiently to {rules_path}")
+else:
+    rules_path.write_text(snippet + "\n", encoding="utf-8")
+    print(f"created {rules_path}")
 PY
   fi
 fi
