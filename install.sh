@@ -155,14 +155,16 @@ PY
 fi
 
 if [ "$UNINSTALL" -eq 1 ]; then
-  if [ "$OS_NAME" = "Darwin" ]; then
-    if [ -f "$LAUNCHD_PLIST" ]; then
-      run launchctl bootout "gui/$(id -u)" "$LAUNCHD_PLIST" 2>/dev/null || true
-      run rm -f "$LAUNCHD_PLIST"
+  if [ "$NO_SCHEDULER" -eq 0 ]; then
+    if [ "$OS_NAME" = "Darwin" ]; then
+      if [ -f "$LAUNCHD_PLIST" ]; then
+        run launchctl bootout "gui/$(id -u)" "$LAUNCHD_PLIST" 2>/dev/null || true
+        run rm -f "$LAUNCHD_PLIST"
+      fi
+    elif command -v systemctl >/dev/null 2>&1; then
+      run systemctl --user disable --now t3-antigravity-idle-compact.timer 2>/dev/null || true
+      run systemctl --user disable --now agy-idle-compact.timer 2>/dev/null || true
     fi
-  elif command -v systemctl >/dev/null 2>&1; then
-    run systemctl --user disable --now t3-antigravity-idle-compact.timer 2>/dev/null || true
-    run systemctl --user disable --now agy-idle-compact.timer 2>/dev/null || true
   fi
   for f in \
     "${SYSTEMD_DIR}/t3-antigravity-idle-compact.service" \
@@ -196,7 +198,7 @@ if changed:
 PY
     fi
   fi
-  if [ "$OS_NAME" != "Darwin" ] && command -v systemctl >/dev/null 2>&1; then
+  if [ "$NO_SCHEDULER" -eq 0 ] && [ "$OS_NAME" != "Darwin" ] && command -v systemctl >/dev/null 2>&1; then
     run systemctl --user daemon-reload 2>/dev/null || true
   fi
   echo "Uninstall complete."

@@ -324,7 +324,7 @@ class TestInstallerAndTemplates(unittest.TestCase):
             self.assertIn("[ok] agy-idle-compact", st.stdout)
             self.assertIn("[ok] agy-superpowers", st.stdout)
             self.assertIn("[ok] Work Efficiently present", st.stdout)
-            subprocess.run(["bash", str(REPO / "install.sh"), "--uninstall"], env=env, check=True, capture_output=True)
+            subprocess.run(["bash", str(REPO / "install.sh"), "--uninstall", "--no-scheduler"], env=env, check=True, capture_output=True)
             self.assertFalse((pathlib.Path(fake_home) / ".local/bin/agy-hook").exists())
 
 

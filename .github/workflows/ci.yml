@@ -34,5 +34,5 @@ jobs:
           TMP_HOME="$(mktemp -d)"
           HOME="$TMP_HOME" ./install.sh --no-scheduler
           HOME="$TMP_HOME" ./install.sh --status
-          HOME="$TMP_HOME" ./install.sh --uninstall
+          HOME="$TMP_HOME" ./install.sh --uninstall --no-scheduler
           rm -rf "$TMP_HOME"
