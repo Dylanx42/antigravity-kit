@@ -12,6 +12,7 @@ import unittest
 
 REPO = pathlib.Path(__file__).resolve().parent.parent
 BIN_HOOK = REPO / "bin" / "agy-hook"
+BIN_AGY_COMPACT = REPO / "bin" / "agy-idle-compact"
 BIN_COMPACT = REPO / "bin" / "t3-antigravity-idle-compact"
 BIN_SYNC = REPO / "bin" / "t3-antigravity-sync-instances"
 
@@ -204,6 +205,68 @@ class TestIdleCompact(unittest.TestCase):
         con.close()
         ids = {c["threadId"] for c in cands}
         self.assertEqual(ids, {"t-idle-ok", "t-imm-ok"})
+
+
+class TestStandaloneIdleCompact(unittest.TestCase):
+    def test_native_store_candidate_filtering(self):
+        mod = load_module("agy_idle_compact", BIN_AGY_COMPACT)
+        with tempfile.TemporaryDirectory() as tmp:
+            app_root = pathlib.Path(tmp) / "antigravity-cli"
+            (app_root / "annotations").mkdir(parents=True)
+            con = sqlite3.connect(":memory:")
+            con.execute(
+                """
+                CREATE TABLE conversation_summaries (
+                    conversation_id TEXT PRIMARY KEY,
+                    title TEXT, step_count INTEGER, last_modified_time TEXT,
+                    workspace_uris TEXT, status TEXT, parent_conversation_id TEXT,
+                    nesting_depth INTEGER, not_fully_idle INTEGER, killed INTEGER
+                )
+                """
+            )
+
+            now = time.time()
+            iso_20m = time.strftime("%Y-%m-%d %H:%M:%S+00:00", time.gmtime(now - 1200))
+            iso_2m = time.strftime("%Y-%m-%d %H:%M:%S+00:00", time.gmtime(now - 120))
+            iso_old = time.strftime("%Y-%m-%d %H:%M:%S+00:00", time.gmtime(now - 7200))
+
+            def add_conv(cid, title, steps, mod_time, status, inp, cache, last_type="PLANNER_RESPONSE", archived=False, parent=""):
+                con.execute(
+                    "INSERT INTO conversation_summaries VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, 0)",
+                    (cid, title, steps, mod_time, '["file:///tmp"]', status, parent, 1 if parent else 0),
+                )
+                log_dir = app_root / "brain" / cid / ".system_generated" / "logs"
+                log_dir.mkdir(parents=True)
+                lines = [
+                    json.dumps({"step_index": 0, "type": "USER_INPUT", "content": "<USER_REQUEST>\nhi\n</USER_REQUEST>"}),
+                    json.dumps({"step_index": 1, "type": "PLANNER_RESPONSE", "input_tokens": inp, "cache_read_tokens": cache}),
+                ]
+                if last_type == "CHECKPOINT":
+                    lines.append(json.dumps({"step_index": 2, "type": "CHECKPOINT", "content": "# Resuming"}))
+                (log_dir / "transcript.jsonl").write_text("\n".join(lines) + "\n")
+                if archived:
+                    (app_root / "annotations" / f"{cid}.pbtxt").write_text('title:"x" archived:true\n')
+
+            add_conv("c-idle-ok", "Idle OK", 10, iso_20m, "CASCADE_RUN_STATUS_IDLE", 10000, 170000)
+            add_conv("c-imm-ok", "Immediate OK", 20, iso_2m, "CASCADE_RUN_STATUS_IDLE", 5000, 410000)
+            add_conv("c-already", "Compacted", 12, iso_20m, "CASCADE_RUN_STATUS_IDLE", 5000, 220000, last_type="CHECKPOINT")
+            add_conv("c-arch", "Archived", 12, iso_20m, "CASCADE_RUN_STATUS_IDLE", 5000, 220000, archived=True)
+            add_conv("c-old", "Too Old", 12, iso_old, "CASCADE_RUN_STATUS_IDLE", 5000, 220000)
+            add_conv("c-sub", "Subagent", 12, iso_20m, "CASCADE_RUN_STATUS_IDLE", 5000, 220000, parent="c-idle-ok")
+
+            cands = mod.fetch_candidates(
+                con,
+                app_root=app_root,
+                min_tokens=150000,
+                immediate_tokens=400000,
+                min_idle_sec=900,
+                max_idle_sec=3600,
+                now_ts=now,
+                only_conv=None,
+                verbose=False,
+            )
+            con.close()
+            self.assertEqual({c["conversationId"] for c in cands}, {"c-idle-ok", "c-imm-ok"})
 
 
 class TestSyncInstances(unittest.TestCase):

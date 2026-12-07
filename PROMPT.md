@@ -6,17 +6,15 @@ Paste this prompt into your own coding agent (Antigravity, Claude Code, Codex, o
 Clone https://github.com/vittoriocompagno/antigravity-kit (or inspect the local checkout) and set it up cleanly on this machine.
 
 Before changing anything, check:
-1. Which Antigravity client I use (`agy` CLI, Antigravity IDE/2.0, and/or T3 Code under ~/.t3/userdata/).
+1. Which Antigravity client I use: standalone (`agy` CLI / Antigravity 2.0 / Antigravity IDE under ~/.gemini/) and/or T3 Code under ~/.t3/userdata/.
 2. Whether ~/.gemini/config/hooks.json and ~/.gemini/config/GEMINI.md exist.
-3. Whether caveman-engine (~/.caveman/bin/caveman-engine or in PATH) is installed for local shell output compression.
-4. If T3 Code is present: how many Antigravity provider instances exist under ~/.t3/userdata/providers/antigravity/ and whether systemd user timers are available.
+3. Whether optional caveman-engine (~/.caveman/bin/caveman-engine or in PATH) is installed. Do not require or install caveman unless I ask: output compression automatically stays off when absent.
+4. Whether this host uses systemd user timers (Linux) or another scheduler (macOS).
 
 Then:
 - Run the repo test suite first (`python3 -m unittest discover -s tests -t .`).
-- Run `./install.sh` (it auto-detects T3 Code and appends the `Work Efficiently` turn-batching rule to `~/.gemini/config/GEMINI.md` if missing; pass `--core-only` if I do not use T3 Code, `--no-systemd` if not on systemd Linux, or `--no-rules` if I want to skip `GEMINI.md`).
-- If T3 Code is present, ensure `~/.gemini/config/` (GEMINI.md, hooks.json, mcp_config.json, skills) is synced into every T3 Antigravity instance via `t3-antigravity-sync-instances` without overwriting custom files.
-- Ask me if I want to customize:
-  - AGY_HOOK_NOTES_DIR (optional markdown notes folder for SessionStart repo bootstrap)
-  - IDLE_COMPACT_MIN_TOKENS (default 150000), IDLE_COMPACT_MIN_IDLE_SEC (default 900s), IDLE_COMPACT_IMMEDIATE_TOKENS (default 400000) when using T3 Code
-- Verify the installed hooks (and, if T3 Code is present, the systemd timer and `t3-antigravity-idle-compact --dry-run --verbose`), then report concisely what was configured and verified.
+- Run `./install.sh` (it auto-selects standalone `agy-idle-compact` vs T3 Code `t3-antigravity-idle-compact`, installs `agy-hook`, and appends `Work Efficiently` to `~/.gemini/config/GEMINI.md` if missing; pass `--standalone`, `--no-systemd`, or `--no-rules` if appropriate).
+- If T3 Code is present, verify `t3-antigravity-sync-instances` linked `~/.gemini/config/` into every T3 Antigravity provider instance without overwriting custom files.
+- Ask me if I want to customize token thresholds (defaults: 150k idle / 15m, 400k immediate), `AGY_APP_DATA_DIR` (standalone: `antigravity-cli`, `antigravity`, or `antigravity-ide`), or `AGY_HOOK_NOTES_DIR`.
+- Verify the installed hooks, timer (if on systemd), and run `--dry-run --verbose` on the installed compaction script, then report concisely what was configured and verified.
 ```

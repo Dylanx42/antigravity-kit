@@ -19,5 +19,14 @@
         ]
       }
     ]
+  },
+  "agy-high-context-compact": {
+    "Stop": [
+      {
+        "type": "command",
+        "command": "~/.local/bin/agy-idle-compact --stop-hook",
+        "timeout": 5
+      }
+    ]
   }
 }

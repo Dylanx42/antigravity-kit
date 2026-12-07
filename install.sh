@@ -14,7 +14,7 @@ UNINSTALL=0
 NO_SYSTEMD=0
 NO_HOOKS=0
 NO_RULES=0
-T3_MODE="auto" # auto | only-core | with-t3
+T3_MODE="auto" # auto | standalone | with-t3
 
 for arg in "$@"; do
   case "$arg" in
@@ -23,7 +23,7 @@ for arg in "$@"; do
     --no-systemd) NO_SYSTEMD=1 ;;
     --no-hooks) NO_HOOKS=1 ;;
     --no-rules) NO_RULES=1 ;;
-    --core-only) T3_MODE="only-core" ;;
+    --standalone|--core-only) T3_MODE="standalone" ;;
     --with-t3) T3_MODE="with-t3" ;;
     -h|--help)
       cat <<'EOF'
@@ -31,8 +31,8 @@ Usage: ./install.sh [options]
 
 Options:
   --dry-run     Print planned actions without changing files
-  --core-only   Install standalone Antigravity hooks only (skip T3 Code extras)
-  --with-t3     Force installing T3 Code compaction & instance sync extras
+  --standalone  Install standalone Antigravity backend (agy-idle-compact, no T3)
+  --with-t3     Force T3 Code backend (t3-antigravity-idle-compact + instance sync)
   --no-systemd  Skip systemd user service/timer setup
   --no-hooks    Skip merging entries into ~/.gemini/config/hooks.json
   --no-rules    Skip appending the Work Efficiently block to ~/.gemini/config/GEMINI.md
@@ -58,11 +58,15 @@ run() {
 if [ "$UNINSTALL" -eq 1 ]; then
   if command -v systemctl >/dev/null 2>&1; then
     run systemctl --user disable --now t3-antigravity-idle-compact.timer 2>/dev/null || true
+    run systemctl --user disable --now agy-idle-compact.timer 2>/dev/null || true
   fi
   for f in \
     "${SYSTEMD_DIR}/t3-antigravity-idle-compact.service" \
     "${SYSTEMD_DIR}/t3-antigravity-idle-compact.timer" \
+    "${SYSTEMD_DIR}/agy-idle-compact.service" \
+    "${SYSTEMD_DIR}/agy-idle-compact.timer" \
     "${BIN_DIR}/agy-hook" \
+    "${BIN_DIR}/agy-idle-compact" \
     "${BIN_DIR}/t3-antigravity-idle-compact" \
     "${BIN_DIR}/t3-antigravity-sync-instances"; do
     if [ -e "$f" ] || [ -L "$f" ]; then
@@ -71,14 +75,14 @@ if [ "$UNINSTALL" -eq 1 ]; then
   done
   if [ -f "$HOOKS_FILE" ]; then
     if [ "$DRY_RUN" -eq 1 ]; then
-      echo "[dry-run] remove agy-superpowers and t3-high-context-compact from ${HOOKS_FILE}"
+      echo "[dry-run] remove antigravity-kit entries from ${HOOKS_FILE}"
     else
       python3 - "$HOOKS_FILE" <<'PY'
 import json, pathlib, sys
 p = pathlib.Path(sys.argv[1])
 data = json.loads(p.read_text(encoding="utf-8"))
 changed = False
-for k in ("agy-superpowers", "t3-high-context-compact"):
+for k in ("agy-superpowers", "agy-high-context-compact", "t3-high-context-compact"):
     if k in data:
         del data[k]
         changed = True
@@ -105,9 +109,9 @@ elif [ "$T3_MODE" = "auto" ]; then
 fi
 
 if [ "$WITH_T3" -eq 1 ]; then
-  echo "Mode: Antigravity core + T3 Code extras"
+  echo "Mode: Antigravity + T3 Code backend"
 else
-  echo "Mode: Antigravity standalone core (T3 Code not detected; pass --with-t3 to include extras)"
+  echo "Mode: Standalone Antigravity backend (native store + agy acp)"
 fi
 
 run mkdir -p "$BIN_DIR"
@@ -116,6 +120,8 @@ run install -m 0755 "${REPO_DIR}/bin/agy-hook" "${BIN_DIR}/agy-hook"
 if [ "$WITH_T3" -eq 1 ]; then
   run install -m 0755 "${REPO_DIR}/bin/t3-antigravity-idle-compact" "${BIN_DIR}/t3-antigravity-idle-compact"
   run install -m 0755 "${REPO_DIR}/bin/t3-antigravity-sync-instances" "${BIN_DIR}/t3-antigravity-sync-instances"
+else
+  run install -m 0755 "${REPO_DIR}/bin/agy-idle-compact" "${BIN_DIR}/agy-idle-compact"
 fi
 
 if [ "$NO_HOOKS" -eq 0 ]; then
@@ -160,11 +166,23 @@ data["agy-superpowers"] = {
 }
 
 if with_t3:
+    data.pop("agy-high-context-compact", None)
     data["t3-high-context-compact"] = {
         "Stop": [
             {
                 "type": "command",
                 "command": f"{bin_dir}/t3-antigravity-idle-compact --stop-hook",
+                "timeout": 5,
+            }
+        ]
+    }
+else:
+    data.pop("t3-high-context-compact", None)
+    data["agy-high-context-compact"] = {
+        "Stop": [
+            {
+                "type": "command",
+                "command": f"{bin_dir}/agy-idle-compact --stop-hook",
                 "timeout": 5,
             }
         ]
@@ -203,15 +221,22 @@ PY
   fi
 fi
 
-if [ "$WITH_T3" -eq 1 ]; then
-  if [ "$NO_SYSTEMD" -eq 0 ] && command -v systemctl >/dev/null 2>&1; then
-    run mkdir -p "$SYSTEMD_DIR"
+if [ "$NO_SYSTEMD" -eq 0 ] && command -v systemctl >/dev/null 2>&1; then
+  run mkdir -p "$SYSTEMD_DIR"
+  if [ "$WITH_T3" -eq 1 ]; then
     run install -m 0644 "${REPO_DIR}/systemd/t3-antigravity-idle-compact.service" "${SYSTEMD_DIR}/t3-antigravity-idle-compact.service"
     run install -m 0644 "${REPO_DIR}/systemd/t3-antigravity-idle-compact.timer" "${SYSTEMD_DIR}/t3-antigravity-idle-compact.timer"
     run systemctl --user daemon-reload
     run systemctl --user enable --now t3-antigravity-idle-compact.timer
+  else
+    run install -m 0644 "${REPO_DIR}/systemd/agy-idle-compact.service" "${SYSTEMD_DIR}/agy-idle-compact.service"
+    run install -m 0644 "${REPO_DIR}/systemd/agy-idle-compact.timer" "${SYSTEMD_DIR}/agy-idle-compact.timer"
+    run systemctl --user daemon-reload
+    run systemctl --user enable --now agy-idle-compact.timer
   fi
+fi
 
+if [ "$WITH_T3" -eq 1 ]; then
   if [ "$DRY_RUN" -eq 1 ]; then
     "${REPO_DIR}/bin/t3-antigravity-sync-instances" --dry-run
   else

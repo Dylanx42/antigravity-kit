@@ -1,0 +1,11 @@
+[Unit]
+Description=Idle and high-context compaction for standalone Antigravity conversations
+ConditionPathExists=%h/.gemini/antigravity-cli/conversation_summaries.db
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/bin/agy-idle-compact --verbose
+Environment=AGY_COMPACT_MIN_TOKENS=150000
+Environment=AGY_COMPACT_IMMEDIATE_TOKENS=400000
+Environment=AGY_COMPACT_MIN_IDLE_SEC=900
+Environment=AGY_COMPACT_MAX_IDLE_SEC=3600
